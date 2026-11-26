@@ -60,6 +60,7 @@ class Detection {
   Color get color {
     if (label == 'Desmond') return Colors.green;
     if (label == 'other_faces') return Colors.blue;
+    if (label == 'Uncertain') return Colors.grey;
     return Colors.orange;
   }
 }

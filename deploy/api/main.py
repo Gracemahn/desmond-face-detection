@@ -98,12 +98,18 @@ async def predict(
     results = model.predict(source=image, conf=conf, verbose=False)
     result = results[0]
 
+    # Relabel low-confidence "Desmond" detections (< 0.65) as "Uncertain"
+    desmond_min_conf = 0.65
+
     detections = []
     if result.boxes is not None:
         for box in result.boxes:
             cls_id = int(box.cls[0])
             label = model.names.get(cls_id, str(cls_id))
-            confidence = round(float(box.conf[0]), 4)
+            raw_conf = float(box.conf[0])
+            if label == "Desmond" and raw_conf < desmond_min_conf:
+                label = "Uncertain"
+            confidence = round(raw_conf, 4)
             x1, y1, x2, y2 = [round(float(coord), 2) for coord in box.xyxy[0].tolist()]
             detections.append(
                 {
