@@ -2,6 +2,12 @@
 
 A face detection project built for **Assignment 3: Ultralytics Object Detection**. It uses a custom-trained **YOLO11n** model (`best.pt`) that distinguishes **Desmond** from **other_faces**, served through a FastAPI backend, a Streamlit web app, and a Flutter Android mobile app.
 
+## 🔗 Live Demo
+
+**Web app:** https://desmond-face-detector.streamlit.app/
+
+> The app is hosted on Streamlit's free tier, so it may take 30–60 seconds to wake up after a period of inactivity.
+
 ---
 
 ## Model & Training Summary
@@ -36,34 +42,43 @@ desmond-face-detection/
 ## Running Locally
 
 ### 1. Inference API (`api/`)
+
 ```bash
 cd api
 pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
+
 - `GET /` — returns server status and model classes.
-- `POST /predict` — accepts multipart `file` and optional `conf` (default `0.5`), returning:
+- `POST /predict` — accepts multipart `file` and optional `conf` (default `0.5`). Any `Desmond` detection with confidence below `0.65` is relabeled as `Uncertain`. Returns:
   ```json
   {
     "width": 640,
     "height": 480,
     "detections": [
-      {"label": "Desmond", "confidence": 0.92, "box": [120.5, 80.2, 310.0, 290.4]}
+      {
+        "label": "Desmond",
+        "confidence": 0.92,
+        "box": [120.5, 80.2, 310.0, 290.4]
+      }
     ]
   }
   ```
 
 ### 2. Streamlit Web App (`webapp/`)
+
 ```bash
 cd webapp
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
 - Upload an image or take a photo with your camera (processed in memory, never saved to disk).
-- Adjust the confidence threshold in the sidebar (default `0.5`).
-- Bounding boxes are colour-coded: **green** for `Desmond`, **blue** for `other_faces`.
+- Adjust the confidence threshold in the sidebar (default `0.5`; `Desmond` requires at least `65%` confidence, otherwise it is labeled `Uncertain`).
+- Bounding boxes are colour-coded: **green** for `Desmond`, **blue** for `other_faces`, and **grey** for `Uncertain`.
 
 ### 3. Flutter Mobile App (`mobile/`)
+
 1. Start the API (`uvicorn main:app --host 0.0.0.0 --port 8000`).
 2. Set `apiBaseUrl` at the top of `mobile/lib/main.dart`:
    - **Android Emulator:** `http://10.0.2.2:8000`
@@ -82,17 +97,20 @@ streamlit run app.py
 Ready-to-upload folders are prepared in `deploy/`:
 
 ### Deploy the API (Docker SDK)
+
 1. Create a new Space on Hugging Face and choose **Docker** as the SDK.
 2. Upload all files inside `deploy/api/` (`Dockerfile`, `main.py`, `requirements.txt`, `best.pt`, `README.md`) to the Space root.
 3. The Space builds the Docker image and runs Uvicorn on port `7860`.
 4. Your live API URL will look like: `https://<your-username>-<space-name>.hf.space`.
 
 ### Deploy the Web App (Streamlit SDK)
+
 1. Create a new Space on Hugging Face and choose **Streamlit** as the SDK.
 2. Upload all files inside `deploy/webapp/` (`app.py`, `requirements.txt`, `best.pt`, `README.md`) to the Space root.
 3. Hugging Face Spaces will automatically launch `app.py`.
 
 ### Rebuild the Android APK for the Live API
+
 1. Open `mobile/lib/main.dart` and update `apiBaseUrl` at the top of the file to your Hugging Face Space URL:
    ```dart
    const String apiBaseUrl = 'https://<your-username>-<space-name>.hf.space';
