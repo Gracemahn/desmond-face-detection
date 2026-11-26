@@ -1,0 +1,48 @@
+# Datasets & Images (prevent accidental commits of personal photos)
+datasets/
+data/
+images/
+photos/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.gif
+
+# Keep Flutter app launcher icons and mobile assets
+!mobile/android/**/res/**
+!mobile/**/assets/**
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+env/
+
+# Environment variables & secrets
+.env
+.env.*
+
+# Build outputs & Flutter / Android artifacts
+build/
+dist/
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/android/.gradle/
+mobile/android/local.properties
+*.apk
+*.aab
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
