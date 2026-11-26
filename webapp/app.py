@@ -10,10 +10,14 @@ MODEL_PATH = BASE_DIR / "best.pt"
 if not MODEL_PATH.exists():
     MODEL_PATH = BASE_DIR.parent / "best.pt"
 
+# Minimum confidence required to label a detection as "Desmond"
+DESMOND_MIN_CONF = 0.65
+
 # RGB colors for bounding boxes
 CLASS_COLORS = {
     "Desmond": (0, 180, 0),       # Green
     "other_faces": (0, 110, 255), # Blue
+    "Uncertain": (128, 128, 128), # Grey
 }
 DEFAULT_COLOR = (255, 165, 0)     # Orange fallback
 
@@ -90,6 +94,9 @@ def main():
         step=0.05,
         help="Minimum confidence score required to show a detection.",
     )
+    st.sidebar.caption(
+        "Desmond requires at least 65% confidence; lower-confidence Desmond detections are labeled Uncertain."
+    )
 
     # Input method: upload or camera
     input_mode = st.radio(
@@ -131,6 +138,8 @@ def main():
             cls_id = int(box.cls[0])
             label = model.names.get(cls_id, str(cls_id))
             confidence = float(box.conf[0])
+            if label == "Desmond" and confidence < DESMOND_MIN_CONF:
+                label = "Uncertain"
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             detections.append(
                 {
@@ -157,6 +166,8 @@ def main():
             st.success(f"{i}. **{label}** — {pct} confidence")
         elif label == "other_faces":
             st.info(f"{i}. **{label}** — {pct} confidence")
+        elif label == "Uncertain":
+            st.markdown(f":gray[{i}. **{label}** — {pct} confidence]")
         else:
             st.write(f"{i}. **{label}** — {pct} confidence")
 
