@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // =============================================================================
 // API CONFIGURATION — Change this single constant when switching environments:
@@ -73,8 +74,10 @@ class FaceDetectionScreen extends StatefulWidget {
 }
 
 class _FaceDetectionScreenState extends State<FaceDetectionScreen> {
+  static const String _prefsKeyApiUrl = 'api_base_url';
   final ImagePicker _picker = ImagePicker();
 
+  String _currentApiUrl = apiBaseUrl;
   File? _selectedImage;
   bool _isLoading = false;
   String? _errorMessage;
@@ -84,6 +87,179 @@ class _FaceDetectionScreenState extends State<FaceDetectionScreen> {
   int? _imageHeight;
   List<Detection> _detections = [];
   double _confThreshold = 0.5;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedApiUrl();
+  }
+
+  Future<void> _loadSavedApiUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefsKeyApiUrl);
+    if (saved != null && saved.isNotEmpty && mounted) {
+      setState(() {
+        _currentApiUrl = saved;
+      });
+    }
+  }
+
+  String? _normalizeAndValidateUrl(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return null;
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || !uri.hasAuthority) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Future<void> _openSettingsDialog() async {
+    final controller = TextEditingController(text: _currentApiUrl);
+    String? validationError;
+    String? testStatus;
+    bool testSucceeded = false;
+    bool isTesting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('API Server URL'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: 'Server URL',
+                      hintText: apiBaseUrl,
+                      errorText: validationError,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (_) {
+                      if (validationError != null || testStatus != null) {
+                        setDialogState(() {
+                          validationError = null;
+                          testStatus = null;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: isTesting
+                        ? null
+                        : () async {
+                            final normalized =
+                                _normalizeAndValidateUrl(controller.text);
+                            if (normalized == null) {
+                              setDialogState(() {
+                                validationError =
+                                    'URL must start with http:// or https://';
+                                testStatus = null;
+                              });
+                              return;
+                            }
+                            setDialogState(() {
+                              isTesting = true;
+                              validationError = null;
+                              testStatus = null;
+                            });
+                            try {
+                              final resp = await http
+                                  .get(Uri.parse('$normalized/'))
+                                  .timeout(const Duration(seconds: 8));
+                              if (resp.statusCode == 200) {
+                                setDialogState(() {
+                                  isTesting = false;
+                                  testSucceeded = true;
+                                  testStatus = 'Connected! (HTTP 200)';
+                                });
+                              } else {
+                                setDialogState(() {
+                                  isTesting = false;
+                                  testSucceeded = false;
+                                  testStatus =
+                                      'Server returned HTTP ${resp.statusCode}';
+                                });
+                              }
+                            } catch (e) {
+                              setDialogState(() {
+                                isTesting = false;
+                                testSucceeded = false;
+                                testStatus = 'Connection failed: $e';
+                              });
+                            }
+                          },
+                    icon: isTesting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wifi_find),
+                    label: Text(isTesting ? 'Testing...' : 'Test connection'),
+                  ),
+                  if (testStatus != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      testStatus!,
+                      style: TextStyle(
+                        color: testSucceeded ? Colors.green : Colors.red,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    final normalized =
+                        _normalizeAndValidateUrl(controller.text);
+                    if (normalized == null) {
+                      setDialogState(() {
+                        validationError =
+                            'URL must start with http:// or https://';
+                      });
+                      return;
+                    }
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setString(_prefsKeyApiUrl, normalized);
+                    if (mounted) {
+                      setState(() {
+                        _currentApiUrl = normalized;
+                      });
+                    }
+                    if (dialogContext.mounted) {
+                      Navigator.of(dialogContext).pop();
+                    }
+                    if (this.context.mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text('API URL saved: $normalized')),
+                      );
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   Future<void> _pickAndPredict(ImageSource source) async {
     try {
@@ -111,7 +287,7 @@ class _FaceDetectionScreenState extends State<FaceDetectionScreen> {
 
   Future<void> _sendToApi(File imageFile) async {
     try {
-      final uri = Uri.parse('$apiBaseUrl/predict');
+      final uri = Uri.parse('$_currentApiUrl/predict');
       final request = http.MultipartRequest('POST', uri)
         ..fields['conf'] = _confThreshold.toStringAsFixed(2)
         ..files.add(await http.MultipartFile.fromPath('file', imageFile.path));
@@ -155,7 +331,7 @@ class _FaceDetectionScreenState extends State<FaceDetectionScreen> {
       setState(() {
         _isLoading = false;
         _errorMessage =
-            'Failed to reach API at $apiBaseUrl.\nMake sure the server is running.\n($e)';
+            'Failed to reach API at $_currentApiUrl.\nMake sure the server is running.\n($e)';
       });
     }
   }
@@ -166,6 +342,13 @@ class _FaceDetectionScreenState extends State<FaceDetectionScreen> {
       appBar: AppBar(
         title: const Text('Desmond Face Detection'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'API Settings',
+            onPressed: _openSettingsDialog,
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
